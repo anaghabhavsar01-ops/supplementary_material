@@ -1,67 +1,71 @@
-"""Baselines evaluated on the TruthSeeker test set."""
 import os
 
+import matplotlib.pyplot as plt
 import numpy as np
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score, f1_score
 
-from .data import CENTRAL, PERIPHERAL
+from . import config as C
+
+# Gemini baselines (Table 10): mean over five runs and the SDs given in Appendix D
+LLM_BASELINES = {
+    'Zero-shot Gemini': {'acc': 0.6655, 'acc_std': 0.0165, 'f1': 0.6526, 'f1_std': 0.015},
+    'Few-shot Gemini': {'acc': 0.6770, 'acc_std': 0.0131, 'f1': 0.6620, 'f1_std': 0.012},
+}
 
 
-def statistical_baselines(y, n_iter=100, seed=42):
-    """Exactly the procedure in test_evaluation.py: one RNG (seed 42), the uniform loop first,
-    then the stratified loop; the majority baseline predicts 'peripheral' for every item."""
-    y = np.asarray(y)
-    n = len(y)
-    uniq, counts = np.unique(y, return_counts=True)
+def random_baseline(labels, n_iter=C.RANDOM_ITERS, out_dir=None):
+    labels_arr = np.array(labels)
+    unique, counts = np.unique(labels_arr, return_counts=True)
     prior = counts / counts.sum()
-    rng = np.random.default_rng(seed)
-    ua, uf, sa, sf = [], [], [], []
+    rng = np.random.default_rng(seed=42)
+    accs, f1s = ([], [])
+    # random guesses are matched to the dataset class ratio
     for _ in range(n_iter):
-        p = rng.choice([0, 1], size=n, p=[0.5, 0.5])
-        ua.append(accuracy_score(y, p)); uf.append(f1_score(y, p, average="macro", zero_division=0))
+        preds = rng.choice(unique, size=len(labels_arr), p=prior)
+        accs.append(accuracy_score(labels_arr, preds))
+        f1s.append(f1_score(labels_arr, preds, average='macro', zero_division=0))
+    mean_acc, std_acc = (np.mean(accs), np.std(accs))
+    mean_f1, std_f1 = (np.mean(f1s), np.std(f1s))
+    print(f"\n{'=' * 60}\n  Random Baseline ({n_iter} iterations)\n{'=' * 60}")
+    print(f'    Accuracy : {mean_acc:.4f} ± {std_acc:.4f}')
+    print(f'    Macro F1 : {mean_f1:.4f} ± {std_f1:.4f}')
+    fig, axes = plt.subplots(1, 2, figsize=(10, 4))
+    axes[0].bar(['Random'], [mean_acc], yerr=[std_acc], capsize=8, color='#7986CB', edgecolor='black')
+    axes[0].set_ylabel('Accuracy')
+    axes[0].set_title('Random Baseline — Accuracy')
+    axes[0].set_ylim(0, 1)
+    axes[1].bar(['Random'], [mean_f1], yerr=[std_f1], capsize=8, color='#EF9A9A', edgecolor='black')
+    axes[1].set_ylabel('Macro F1')
+    axes[1].set_title('Random Baseline — Macro F1')
+    axes[1].set_ylim(0, 1)
+    plt.tight_layout()
+    path = os.path.join(out_dir or C.OUTPUT_DIR, 'random_baseline.png')
+    plt.savefig(path, dpi=150)
+    plt.close(fig)
+    print(f'    Saved → {path}')
+    return {'mean_acc': mean_acc, 'std_acc': std_acc, 'mean_f1': mean_f1, 'std_f1': std_f1}
+
+
+def test_baselines(labels, n_iter=100):
+    labels = np.array(labels)
+    n_samples = len(labels)
+    unique, counts = np.unique(labels, return_counts=True)
+    prior = counts / counts.sum()
+    rng = np.random.default_rng(seed=42)
+    # simple baselines to check if BERT is actually doing better
+    u_acc, u_f1 = ([], [])
     for _ in range(n_iter):
-        p = rng.choice(uniq, size=n, p=prior)
-        sa.append(accuracy_score(y, p)); sf.append(f1_score(y, p, average="macro", zero_division=0))
-    maj = np.full(n, PERIPHERAL)
-    return {
-        "Uniform Random": {"acc": float(np.mean(ua)), "acc_sd": float(np.std(ua)), "f1": float(np.mean(uf)), "f1_sd": float(np.std(uf))},
-        "Stratified Random": {"acc": float(np.mean(sa)), "acc_sd": float(np.std(sa)), "f1": float(np.mean(sf)), "f1_sd": float(np.std(sf))},
-        "Majority (Periph)": {"acc": float(accuracy_score(y, maj)), "acc_sd": 0.0,
-                              "f1": float(f1_score(y, maj, average="macro", zero_division=0)), "f1_sd": 0.0},
-    }
-
-
-def tfidf_logreg_baseline(train_texts, train_labels, test_texts, test_labels):
-    """Extra (not in the manuscript): bag-of-words logistic regression trained on the synthetic
-    corpus. Shows how much of the BERT result is more than surface vocabulary."""
-    vec = TfidfVectorizer(ngram_range=(1, 2))
-    Xtr = vec.fit_transform([str(t) for t in train_texts])
-    clf = LogisticRegression(max_iter=2000).fit(Xtr, train_labels)
-    pred = clf.predict(vec.transform([str(t) for t in test_texts]))
-    return {"acc": float(accuracy_score(test_labels, pred)),
-            "f1": float(f1_score(test_labels, pred, average="macro", zero_division=0))}
-
-
-def llm_baseline_from_csv(path, test_ids, test_labels):
-    """Score stored LLM predictions. The Gemini runs cannot be re-run offline, so supply their
-    saved outputs as a CSV with columns: setting (zero_shot/few_shot), run (int), id, pred
-    ('central'/'peripheral'). Returns {setting: {...}} or None if the file does not exist."""
-    if not os.path.exists(path):
-        return None
-    import pandas as pd
-    df = pd.read_csv(path)
-    lab = dict(zip(test_ids, test_labels))
-    out = {}
-    for setting, g in df.groupby("setting"):
-        accs, f1s = [], []
-        for _, r in g.groupby("run"):
-            r = r[r["id"].isin(lab)]
-            y = np.array([lab[i] for i in r["id"]])
-            p = np.where(r["pred"].str.lower().str.startswith("c"), CENTRAL, PERIPHERAL)
-            accs.append(accuracy_score(y, p)); f1s.append(f1_score(y, p, average="macro", zero_division=0))
-        out[setting] = {"acc": float(np.mean(accs)), "acc_sd": float(np.std(accs, ddof=1)) if len(accs) > 1 else 0.0,
-                        "f1": float(np.mean(f1s)), "f1_sd": float(np.std(f1s, ddof=1)) if len(f1s) > 1 else 0.0,
-                        "runs": len(accs)}
-    return out
+        p = rng.choice([0, 1], size=n_samples, p=[0.5, 0.5])
+        u_acc.append(accuracy_score(labels, p))
+        u_f1.append(f1_score(labels, p, average='macro', zero_division=0))
+    s_acc, s_f1 = ([], [])
+    for _ in range(n_iter):
+        p = rng.choice(unique, size=n_samples, p=prior)
+        s_acc.append(accuracy_score(labels, p))
+        s_f1.append(f1_score(labels, p, average='macro', zero_division=0))
+    maj_p = np.ones(n_samples, dtype=int)
+    maj_acc = accuracy_score(labels, maj_p)
+    maj_f1 = f1_score(labels, maj_p, average='macro', zero_division=0)
+    return {'Uniform Random': {'acc': np.mean(u_acc), 'acc_std': np.std(u_acc), 'f1': np.mean(u_f1), 'f1_std': np.std(u_f1)},
+            'Stratified Random': {'acc': np.mean(s_acc), 'acc_std': np.std(s_acc), 'f1': np.mean(s_f1), 'f1_std': np.std(s_f1)},
+            'Majority (Periph)': {'acc': maj_acc, 'acc_std': 0.0, 'f1': maj_f1, 'f1_std': 0.0}}
