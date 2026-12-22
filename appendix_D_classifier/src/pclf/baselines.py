@@ -42,7 +42,7 @@ def random_baseline(labels, n_iter=C.RANDOM_ITERS, out_dir=None):
     path = os.path.join(out_dir or C.OUTPUT_DIR, 'random_baseline.png')
     plt.savefig(path, dpi=150)
     plt.close(fig)
-    print(f'    Saved → {path}')
+    print(f'    Saved - {path}')
     return {'mean_acc': mean_acc, 'std_acc': std_acc, 'mean_f1': mean_f1, 'std_f1': std_f1}
 
 
