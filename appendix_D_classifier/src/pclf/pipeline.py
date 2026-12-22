@@ -68,8 +68,8 @@ def train_models(out_dir=None):
         f.write(f"{'-' * 20}  {'-' * 16}  {'-' * 16}\n")
         for name, r in summary:
             f.write(f"{name:<20s}  {r['mean_acc']:.4f} ± {r['std_acc']:.4f}  {r['mean_f1']:.4f} ± {r['std_f1']:.4f}\n")
-    print(f'\n  Summary saved → {summary_path}')
-    print('  All outputs in → ' + out_dir)
+    print(f'\n  Summary saved - {summary_path}')
+    print('  All outputs in - ' + out_dir)
 
 
 def test_models(weights_root=None, out_dir=None):
