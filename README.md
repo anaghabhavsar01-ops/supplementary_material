@@ -20,6 +20,5 @@ appendix_D_classifier/            classifier code, notebook and results
 figures/                          all figures made by the notebooks (survey/, rq1/, appendix_D/)
 ```
 
-`survey_analysis.ipynb` also writes `survey_tables.tex` and `survey_results_text.tex` (the LaTeX tables and the numbers for Section 4) next to itself when it is run.
 
 The analysis notebooks are saved with their outputs and can be run from their own folder (Run All). Python 3 with numpy, pandas, scipy, statsmodels, matplotlib, jupyter. The classifier notebook has its own `requirements.txt` and needs a GPU for training.
