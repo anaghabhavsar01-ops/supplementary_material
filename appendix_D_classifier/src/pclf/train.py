@@ -53,7 +53,6 @@ def evaluate(model, loader, device):
 def train_fold(dataset, train_idx, val_idx, device, fold_num, tag, weights_dir):
     fold_path = os.path.join(weights_dir, f'fold_{fold_num:02d}_model.pt')
     result_path = os.path.join(weights_dir, f'fold_{fold_num:02d}_result.json')
-    # a fold that is already finished is loaded back (useful when a session drops)
     if os.path.exists(fold_path) and os.path.exists(result_path):
         with open(result_path) as f:
             r = json.load(f)
@@ -112,7 +111,7 @@ def run_kfold(texts, labels, tokenizer, device, tag='Combined', out_dir=None):
     best_acc, best_state = (0.0, None)
     fold_records = []
     print(f"\n{'=' * 60}")
-    print(f'  {tag}  —  {C.N_FOLDS}-fold cross-validation  ({len(texts)} samples)')
+    print(f'  {tag}  -  {C.N_FOLDS}-fold cross-validation  ({len(texts)} samples)')
     print(f"{'=' * 60}")
     for fold, (train_idx, val_idx) in enumerate(skf.split(texts, labels_arr), 1):
         acc, f1, preds, true, state, record = train_fold(dataset, train_idx, val_idx, device, fold, tag, weights_dir)
@@ -147,7 +146,7 @@ def plot_confusion_matrix(cm, class_names, title, save_path):
     plt.tight_layout()
     plt.savefig(save_path, dpi=150)
     plt.close(fig)
-    print(f'    Saved → {save_path}')
+    print(f'    Saved - {save_path}')
 
 
 def comparison_plot(combined_res, health_res, tech_res, baseline_res, out_dir=None):
@@ -171,11 +170,11 @@ def comparison_plot(combined_res, health_res, tech_res, baseline_res, out_dir=No
     path = os.path.join(str(out_dir or C.OUTPUT_DIR), 'model_comparison.png')
     plt.savefig(path, dpi=150)
     plt.close(fig)
-    print(f'\n    Saved comparison plot → {path}')
+    print(f'\n    Saved comparison plot - {path}')
 
 
 def save_best_model(state, tokenizer, save_dir):
     os.makedirs(save_dir, exist_ok=True)
     torch.save(state, os.path.join(save_dir, 'model.pt'))
     tokenizer.save_pretrained(save_dir)
-    print(f'    Overall best model saved → {save_dir}/')
+    print(f'    Overall best model saved - {save_dir}/')
